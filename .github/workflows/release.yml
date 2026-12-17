@@ -11,7 +11,7 @@ jobs:
         include:
           - { runner: windows-latest, target: x86_64-pc-windows-msvc,    file: kit-windows-x64.exe, out: kit.exe }
           - { runner: ubuntu-latest,  target: x86_64-unknown-linux-musl, file: kit-linux-x64,       out: kit }
-          - { runner: macos-14,       target: aarch64-apple-darwin,      file: kit-macos-arm64,     out: kit }
+          - { runner: macos-latest,   target: aarch64-apple-darwin,      file: kit-macos-arm64,     out: kit }
           - { runner: macos-15-intel, target: x86_64-apple-darwin,       file: kit-macos-x64,       out: kit }
     runs-on: ${{ matrix.runner }}
     steps:
