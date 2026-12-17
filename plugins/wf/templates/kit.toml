@@ -1,4 +1,4 @@
-# Copy to .claude/kit.toml in the project repository and adapt. Committed with the project.
+# .claude/kit.toml: the workflow configuration of the repository, written by /wf:init. Committed with the project.
 feature_id_pattern = "^[A-Z][A-Z0-9]+-[0-9]+$"                       # Jira key
 branch_pattern     = "^feature/(?P<id>[A-Z][A-Z0-9]+-[0-9]+)-"
 main_branch        = "main"

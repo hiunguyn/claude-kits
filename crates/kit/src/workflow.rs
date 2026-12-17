@@ -124,6 +124,13 @@ pub fn approve(cwd: &Path, stage: &str, yes: bool) -> Result<String, Vec<String>
             files.extend([req, list]);
             if path == "short" {
                 // On the short path the test cases and their code are approved with the analysis.
+                match f.touched_risk_zones() {
+                    Ok(z) if !z.is_empty() => problems.push(format!(
+                        "the branch already changes {}: a change in a risk zone takes the full path. Set `- Path: full` in the requirements",
+                        z.iter().map(|(zone, file)| format!("{file} (risk zone {zone})")).collect::<Vec<_>>().join(", "))),
+                    Err(e) => problems.push(e),
+                    _ => {}
+                }
                 let tc = f.doc("test-cases");
                 if let Some(t) = read_doc(&f, &tc, &mut problems) { problems.extend(check_test_cases(&t, &tc)); }
                 files.push(tc);
@@ -269,8 +276,8 @@ mod tests {
         assert!(ok, "git {args:?}");
     }
 
-    fn repo() -> std::path::PathBuf {
-        let d = std::env::temp_dir().join(format!("kit-wf-{}", std::process::id()));
+    fn repo(name: &str) -> std::path::PathBuf {
+        let d = std::env::temp_dir().join(format!("kit-wf-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&d);
         std::fs::create_dir_all(d.join(".claude")).unwrap();
         sh(&d, &["init", "-q", "-b", "main"]);
@@ -280,6 +287,8 @@ mod tests {
 feature_id_pattern = "^[A-Z][A-Z0-9]+-[0-9]+$"
 branch_pattern = "^feature/(?P<id>[A-Z][A-Z0-9]+-[0-9]+)-"
 test_paths = ["src/test/acceptance/**"]
+[risk_zones]
+authentication = ["src/main/**/auth/**"]
 "#).unwrap();
         sh(&d, &["add", "."]);
         sh(&d, &["commit", "-q", "-m", "init"]);
@@ -299,8 +308,23 @@ test_paths = ["src/test/acceptance/**"]
     const TC: &str = "## 1. Test basis\n## 2. Shared setup\n## 3. Coverage\n## 4. Test cases\n### TC-1 (AC-1)\n- Test code: automated, test \"TC-1 old link refused\"\n";
 
     #[test]
+    fn the_short_path_is_refused_once_the_branch_touches_a_risk_zone() {
+        let d = repo("short");
+        let doc = |k: &str| format!("docs/features/ABC-12/ABC-12_{k}.md");
+        write(&d, &doc("requirements"), &REQ.replace("- Path: full\n", "- Path: short\n"));
+        write(&d, &doc("requirements-checklist"), LIST);
+        write(&d, &doc("test-cases"), TC);
+        write(&d, "src/test/acceptance/ResetTest.java", "class ResetTest {}");
+        write(&d, "src/main/java/auth/Login.java", "class Login {}");
+        let err = approve(&d, "analysis", false).unwrap_err();
+        assert!(err.iter().any(|e| e.contains("src/main/java/auth/Login.java (risk zone authentication)")), "{err:?}");
+        std::fs::remove_file(d.join("src/main/java/auth/Login.java")).unwrap();
+        assert!(approve(&d, "analysis", true).unwrap().contains("path short"));
+    }
+
+    #[test]
     fn approve_revise_status_on_a_real_repository() {
-        let d = repo();
+        let d = repo("main");
         let doc = |k: &str| format!("docs/features/ABC-12/ABC-12_{k}.md");
         assert!(status(&d).contains("Next: /wf:analysis"));
 

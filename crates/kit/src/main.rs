@@ -125,7 +125,8 @@ fn run(cli: Cli) -> ExitCode {
             for c in &checks {
                 println!("{} {}", if c.ok { "ok  " } else { "WARN" }, c.text);
             }
-            if checks.iter().all(|c| c.ok) { ExitCode::SUCCESS } else { ExitCode::FAILURE }
+            // WARN lines are advice, not a failure: exit 1 would stop /starter:doctor before it shows them.
+            ExitCode::SUCCESS
         }
         Cmd::Approve { stage, yes } => report(workflow::approve(&here(), stage.name(), yes)),
         Cmd::Revise { stage, reason } => report(workflow::revise(&here(), stage.name(), &reason.join(" "))),

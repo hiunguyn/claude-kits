@@ -40,6 +40,13 @@ fn root_prefixes(c: &Ctx, root: &Path, cwd: &Path) -> Vec<String> {
     out
 }
 
+/// W9: the feature whose folder `docs/features/<KEY>/` holds the path, when that feature has an approval record.
+fn recorded_feature(cwd: &Path, raw: &str) -> Option<String> {
+    cwd.join(raw).ancestors()
+        .find(|a| a.parent().is_some_and(|p| p.ends_with("docs/features")) && a.join("approvals.yml").is_file())
+        .and_then(|a| a.file_name()).map(|n| n.to_string_lossy().into_owned())
+}
+
 /// W1: the records only kit writes.
 fn is_record(normalized: &str) -> bool {
     let parts: Vec<&str> = normalized.rsplit('/').take(4).collect();
@@ -71,7 +78,16 @@ pub fn pre_tool(input: &Value) -> Option<String> {
         return deny(format!("kit: blocked by workflow rule W1: {raw} is written only by kit, from the developer's /wf:approve, \
             /wf:revise or /wf:implement-opus. Never change it."));
     }
-    let f = match Feature::open(&cwd) {
+    let feature = Feature::open(&cwd);
+    let own = feature.as_ref().ok().map(|f| f.key.to_lowercase());
+    if let Some((raw, key)) = targets.iter()
+        .find_map(|t| recorded_feature(&cwd, t).filter(|k| own.as_deref() != Some(k.to_lowercase().as_str())).map(|k| (t, k)))
+    {
+        return deny(format!("kit: blocked by workflow rule W9: {raw} belongs to feature {key}, which has its own approval record. \
+            Its documents change only on its own branch; once merged they are the record of that change and never change. \
+            Put what must last in the tests or CLAUDE.md, and start a new feature for a new change."));
+    }
+    let f = match feature {
         Ok(f) => f,
         Err(NoFeature::None(_)) => return None,
         Err(NoFeature::Broken(e)) => {
@@ -122,6 +138,12 @@ pub fn pre_tool(input: &Value) -> Option<String> {
         if (rel == tc_doc || test) && !short && !design {
             return deny(format!("kit: blocked by workflow rule W6: {raw} is written in stage 3, after the design is approved \
                 (on the short path, with the analysis: set `- Path: short` in the requirements). Run /wf:status for the next step."));
+        }
+        if let Some(zone) = f.risk_zone_of(&rel).filter(|_| short && !test) {
+            return deny(format!("kit: blocked by workflow rule W8: {raw} is in the risk zone {zone}, and a change in a risk zone \
+                takes the full path. Stop and tell the developer: {}",
+                if analysis { "switching to the full path takes /wf:revise analysis --reason <why>, then `- Path: full` in the requirements." }
+                else { "set `- Path: full` in the requirements." }));
         }
         if !code_open && !rel.starts_with(&dir) && !test {
             return deny(format!("kit: blocked by workflow rule W7: {raw} is outside {} and test_paths. Code is written in stage 4, \
@@ -301,12 +323,21 @@ database_schema = ["db/migration/**"]
         assert!(edit(&d, CODE).contains("W7"));
         write(&d, TC, "tc");
         write(&d, TEST, "test");
+        assert!(edit(&d, "src/main/java/auth/Login.java").contains("W8"), "the short path stays out of risk zones");
         approve(&d, "analysis", Some("short"), &[REQ, TC, TEST]);
         assert_eq!(edit(&d, CODE), "");
+        let w8 = edit(&d, "src/main/java/auth/Login.java");
+        assert!(w8.contains("W8") && w8.contains("/wf:revise analysis"), "{w8}");
         assert!(edit(&d, TEST).contains("W4"));
 
         sh(&d, &["checkout", "-q", "main"]);
-        assert_eq!(edit(&d, CODE), "", "off a feature branch only W1 and W2 apply");
+        assert_eq!(edit(&d, CODE), "", "off a feature branch only W1, W2 and W9 apply");
+        assert!(edit(&d, REQ).contains("W9"), "a merged feature's documents never change");
+        assert!(pre(&d, "Bash", json!({"command": "rm -rf docs/features/ABC-7"})).contains("W9"));
+        assert_eq!(edit(&d, "docs/features/ABC-9/ABC-9_requirements.md"), "", "a feature with no approval yet is free");
+        sh(&d, &["checkout", "-q", "-b", "feature/ABC-9-next"]);
+        assert!(edit(&d, REQ).contains("W9"), "nor from another feature's branch");
+        sh(&d, &["checkout", "-q", "main"]);
         assert!(edit(&d, "docs/features/ABC-7/model-log.yml").contains("W1"));
         write(&d, ".claude/kit.toml", "broken = [");
         sh(&d, &["checkout", "-q", "-b", "feature/ABC-8-x"]);

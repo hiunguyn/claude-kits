@@ -16,7 +16,7 @@ Both plugins run one Rust binary, `kit`, through `bin/kit.sh`. On native Windows
 /starter:setup
 ```
 
-Copy `examples/kit.toml` to `.claude/kit.toml` in the project and adapt it.
+Type `/wf:init` to create `.claude/kit.toml` for the project, check it and commit it. `/starter:doctor` checks the installation.
 
 ## Develop
 

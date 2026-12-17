@@ -72,7 +72,7 @@ impl Feature {
         })?);
         let toml_file = root.join(".claude").join("kit.toml");
         let text = std::fs::read_to_string(&toml_file)
-            .map_err(|_| None(format!("{} is missing: copy examples/kit.toml of the kit there and adapt it", toml_file.display())))?;
+            .map_err(|_| None(format!("{} is missing: type /wf:init to create it", toml_file.display())))?;
         let cfg: KitToml = toml::from_str(&text).map_err(|e| Broken(format!("{}: {e}", toml_file.display())))?;
         let branch = git(&root, &["rev-parse", "--abbrev-ref", "HEAD"]).map_err(Broken)?;
         let re = regex::Regex::new(&cfg.branch_pattern).map_err(|e| Broken(format!("branch_pattern in kit.toml: {e}")))?;
@@ -121,6 +121,11 @@ impl Feature {
     /// Files under test_paths that this branch adds or changes.
     pub fn changed_tests(&self) -> Result<Vec<String>, String> {
         Ok(self.changed_files()?.into_iter().filter(|f| self.is_test_path(f) && self.root.join(f).is_file()).collect())
+    }
+
+    /// The risk zone of kit.toml that a path, relative to the root, falls in.
+    pub fn risk_zone_of(&self, rel: &str) -> Option<&str> {
+        self.cfg.risk_zones.iter().find(|(_, p)| globs(p).is_ok_and(|s| s.is_match(rel))).map(|(z, _)| z.as_str())
     }
 
     /// Each risk zone of kit.toml that a file of the branch diff falls in, with the first such file.
