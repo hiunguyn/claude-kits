@@ -209,6 +209,12 @@ pub mod fake {
         (0..n).map(|_| b[(next() % b.len() as u64) as usize] as char).collect()
     }
 
+    /// `n` different characters of `set`, in random order.
+    fn distinct(set: &str, n: usize) -> String {
+        let mut left: Vec<char> = set.chars().collect();
+        (0..n).map(|_| left.remove((next() % left.len() as u64) as usize)).collect()
+    }
+
     const UPPER: &str = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
     const ALNUM: &str = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
     const WORD: &str = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_";
@@ -220,7 +226,8 @@ pub mod fake {
         let b64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
         vec![
             ("private-key", format!("-----BEGIN RSA PRIVATE KEY-----\n{}\n{}\n-----END RSA PRIVATE KEY-----", from(b64, 64), from(b64, 64))),
-            ("aws-access-token", format!("id: AKIA{}", from(&format!("{UPPER}234567"), 16))),
+            // Distinct characters: a random draw can repeat enough to fall under the rule's entropy of 3.
+            ("aws-access-token", format!("id: AKIA{}", distinct(&format!("{UPPER}234567"), 16))),
             ("gcp-api-key", format!("key = \"AIza{}\"", from(URLSAFE, 35))),
             ("azure-ad-client-secret", format!("secret=\"{}8Q~{}\"", from(ALNUM, 3), from(ALNUM, 34))),
             ("github-pat", format!("token ghp_{}", from(ALNUM, 36))),
@@ -232,7 +239,8 @@ pub mod fake {
             ("gitlab-pat-routable", format!("token glpat-{}.01{} end", from(ALNUM, 30), from(LOWER_ALNUM, 7))),
             ("anthropic-api-key", format!("key sk-ant-api03-{}AA end", from(URLSAFE, 93))),
             ("anthropic-admin-api-key", format!("key sk-ant-admin01-{}AA end", from(URLSAFE, 93))),
-            ("openai-api-key", format!("key sk-proj-{}T3BlbkFJ{} end", from(URLSAFE, 74), from(URLSAFE, 74))),
+            // The rule ends with \b, so the key's last character must be a letter or digit.
+            ("openai-api-key", format!("key sk-proj-{}T3BlbkFJ{}{} end", from(URLSAFE, 74), from(URLSAFE, 73), from(ALNUM, 1))),
             ("npm-access-token", format!("//registry.npmjs.org/:_authToken=npm_{} end", from(LOWER_ALNUM, 36))),
             ("pypi-upload-token", format!("password = pypi-AgEIcHlwaS5vcmc{}", from(WORD, 60))),
             ("kit-db-connection-string", format!("DATABASE_URL=postgres://app:{}@db:5432/app", from(ALNUM, 16))),
