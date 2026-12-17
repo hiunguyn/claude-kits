@@ -1,0 +1,18 @@
+{
+  "hooks": {
+    "PreToolUse": [
+      { "matcher": "Read|Grep|Glob|Bash|Edit|Write|MultiEdit|NotebookEdit|WebFetch|mcp__.*",
+        "hooks": [ { "type": "command", "shell": "bash", "command": "bash \"${CLAUDE_PLUGIN_ROOT}/bin/kit.sh\" hook pre-tool security" } ] }
+    ],
+    "PostToolUse": [
+      { "matcher": "Read|Grep|Bash|WebFetch|WebSearch|mcp__.*",
+        "hooks": [ { "type": "command", "shell": "bash", "command": "bash \"${CLAUDE_PLUGIN_ROOT}/bin/kit.sh\" hook post-tool" } ] }
+    ],
+    "UserPromptSubmit": [
+      { "hooks": [ { "type": "command", "shell": "bash", "command": "bash \"${CLAUDE_PLUGIN_ROOT}/bin/kit.sh\" hook prompt security" } ] }
+    ],
+    "SessionStart": [
+      { "hooks": [ { "type": "command", "shell": "bash", "command": "bash \"${CLAUDE_PLUGIN_ROOT}/bin/kit.sh\" hook session-start" } ] }
+    ]
+  }
+}

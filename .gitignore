@@ -1,0 +1,3 @@
+/target/
+# Binaries are committed only by the release workflow (git add -f).
+/plugins/*/bin/kit-*

@@ -1,0 +1,8 @@
+{
+  "name": "claude-kits",
+  "owner": { "name": "Claude Kits maintainers" },
+  "plugins": [
+    { "name": "wf", "source": "./plugins/wf", "description": "Development workflow: stage commands, approvals, templates" },
+    { "name": "starter", "source": "./plugins/starter", "description": "Security: secret file and text blocks, settings setup" }
+  ]
+}

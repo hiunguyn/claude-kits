@@ -1,0 +1,11 @@
+{
+  "hooks": {
+    "PreToolUse": [
+      { "matcher": "Edit|Write|MultiEdit|NotebookEdit|Bash",
+        "hooks": [ { "type": "command", "shell": "bash", "command": "bash \"${CLAUDE_PLUGIN_ROOT}/bin/kit.sh\" hook pre-tool workflow" } ] }
+    ],
+    "UserPromptSubmit": [
+      { "hooks": [ { "type": "command", "shell": "bash", "command": "bash \"${CLAUDE_PLUGIN_ROOT}/bin/kit.sh\" hook prompt workflow" } ] }
+    ]
+  }
+}

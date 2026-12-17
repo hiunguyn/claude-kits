@@ -1,0 +1,8 @@
+[workspace]
+members = ["crates/kit"]
+resolver = "3"
+
+[profile.release]
+lto = true
+strip = true
+codegen-units = 1

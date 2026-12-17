@@ -1,0 +1,76 @@
+name: release
+on:
+  push:
+    tags: ["v*"]
+permissions:
+  contents: write
+jobs:
+  build:
+    strategy:
+      matrix:
+        include:
+          - { runner: windows-latest, target: x86_64-pc-windows-msvc,    file: kit-windows-x64.exe, out: kit.exe }
+          - { runner: ubuntu-latest,  target: x86_64-unknown-linux-musl, file: kit-linux-x64,       out: kit }
+          - { runner: macos-14,       target: aarch64-apple-darwin,      file: kit-macos-arm64,     out: kit }
+          - { runner: macos-13,       target: x86_64-apple-darwin,       file: kit-macos-x64,       out: kit }
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+      - if: matrix.target == 'x86_64-unknown-linux-musl'
+        run: sudo apt-get update && sudo apt-get install -y musl-tools
+      - name: Tag matches the crate version
+        shell: bash
+        run: |
+          v=$(grep -m1 '^version' crates/kit/Cargo.toml | cut -d'"' -f2)
+          [ "v$v" = "$GITHUB_REF_NAME" ] || { echo "tag $GITHUB_REF_NAME != crate version $v"; exit 1; }
+      - run: cargo test --locked
+      - run: cargo build --locked --release --target ${{ matrix.target }}
+      - shell: bash
+        run: mkdir dist && cp target/${{ matrix.target }}/release/${{ matrix.out }} dist/${{ matrix.file }}
+      - name: kit selftest (design section 8)
+        shell: bash
+        run: dist/${{ matrix.file }} selftest
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.file }}
+          path: dist/${{ matrix.file }}
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: GitHub Release with checksums
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          (cd dist && sha256sum kit-* > SHA256SUMS)
+          gh release create "$GITHUB_REF_NAME" dist/* --title "$GITHUB_REF_NAME" --generate-notes
+      - name: Commit the binaries into both plugins
+        run: |
+          v="${GITHUB_REF_NAME#v}"
+          for p in wf starter; do
+            python3 - "$p" "$v" <<'PY'
+          import json, sys
+          p, v = sys.argv[1], sys.argv[2]
+          f = f"plugins/{p}/.claude-plugin/plugin.json"
+          d = json.load(open(f)); d["version"] = v
+          open(f, "w").write(json.dumps(d, indent=2) + "\n")
+          PY
+          done
+          chmod +x dist/kit-*
+          scripts/sync-bin.sh dist
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -f plugins/*/bin/ plugins/*/.claude-plugin/plugin.json
+          git commit -m "release $GITHUB_REF_NAME: plugin binaries"
+          git push origin main

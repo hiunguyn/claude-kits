@@ -1,0 +1,16 @@
+# Copy to .claude/kit.toml in the project repository and adapt. Committed with the project.
+feature_id_pattern = "^[A-Z][A-Z0-9]+-[0-9]+$"                       # Jira key
+branch_pattern     = "^feature/(?P<id>[A-Z][A-Z0-9]+-[0-9]+)-"
+main_branch        = "main"
+
+# Stage 3 may write only here and in docs/features/<KEY>/.
+test_paths   = ["src/test/acceptance/**"]
+test_command = "./gradlew acceptanceTest"
+
+# Risk zones, as globs from the repository root (`**` crosses folders). A change that touches one takes the full path.
+[risk_zones]
+authentication      = ["src/main/java/**/auth/**"]
+access_control      = ["src/main/java/**/security/**"]
+personal_data       = ["src/main/java/**/member/**"]
+external_interfaces = ["src/main/java/**/client/**"]
+database_schema     = ["src/main/resources/db/migration/**"]
