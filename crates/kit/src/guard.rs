@@ -28,6 +28,18 @@ fn ctx(cwd: &Path) -> Ctx {
     Ctx::new(&cwd.to_string_lossy(), home.as_deref())
 }
 
+/// The repository root as normalized prefixes: git's real path, and the same folder as the session's working folder
+/// names it (through a symlink, or a Windows short name such as RUNNER~1), which is how Claude writes paths.
+fn root_prefixes(c: &Ctx, root: &Path, cwd: &Path) -> Vec<String> {
+    let mut out = vec![format!("{}/", c.normalize(&root.to_string_lossy()))];
+    if let (Ok(real_cwd), Ok(real_root)) = (std::fs::canonicalize(cwd), std::fs::canonicalize(root)) {
+        if let Some(logical) = real_cwd.strip_prefix(&real_root).ok().and_then(|inside| cwd.ancestors().nth(inside.components().count())) {
+            out.push(format!("{}/", c.normalize(&logical.to_string_lossy())));
+        }
+    }
+    out
+}
+
 /// W1: the records only kit writes.
 fn is_record(normalized: &str) -> bool {
     let parts: Vec<&str> = normalized.rsplit('/').take(4).collect();
@@ -84,13 +96,14 @@ pub fn pre_tool(input: &Value) -> Option<String> {
     };
     let short = path.as_deref() == Some("short");
     let code_open = analysis && (short || (design && test_cases));
-    let root = format!("{}/", c.normalize(&f.root.to_string_lossy()));
+    let roots = root_prefixes(&c, &f.root, &cwd);
     let lower = |rel: &str| rel.to_lowercase();
     let locked: Vec<(&str, String)> = a.locked_files(&f.root).into_iter().map(|(s, p)| (s, lower(&p))).collect();
     let (dir, design_doc, tc_doc) = (format!("{}/", lower(&f.dir())), lower(&f.doc("design")), lower(&f.doc("test-cases")));
 
     for raw in &targets {
-        let Some(rel) = c.normalize(raw).strip_prefix(&root).map(str::to_owned) else { continue };
+        let target = c.normalize(raw);
+        let Some(rel) = roots.iter().find_map(|r| target.strip_prefix(r.as_str())).map(str::to_owned) else { continue };
         let test = f.is_test_path(&rel);
         if let Some((stage, _)) = locked.iter().find(|(_, p)| *p == rel) {
             if test && code_open {
@@ -299,6 +312,22 @@ database_schema = ["db/migration/**"]
         sh(&d, &["checkout", "-q", "-b", "feature/ABC-8-x"]);
         assert!(edit(&d, CODE).contains("fail closed"));
         assert_eq!(edit(&d, ".claude/kit.toml"), "", "a broken kit.toml can still be fixed");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_symlinked_working_folder_is_still_the_repository() {
+        let d = repo("link");
+        let link = std::env::temp_dir().join(format!("kit-guard-link-{}-alias", std::process::id()));
+        let _ = std::fs::remove_file(&link);
+        std::os::unix::fs::symlink(&d, &link).unwrap();
+        std::fs::create_dir_all(d.join("src/main")).unwrap();
+        for cwd in [link.clone(), link.join("src/main")] {
+            let rel = pre(&cwd, "Write", json!({"file_path": "Reset.java", "content": "x"}));
+            assert!(rel.contains("W7"), "relative path from {cwd:?}: {rel}");
+        }
+        assert!(pre(&link, "Write", json!({"file_path": link.join(CODE), "content": "x"})).contains("W7"));
+        assert!(edit(&link, CODE).contains("W7"));
     }
 
     #[test]
