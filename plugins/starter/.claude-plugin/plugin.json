@@ -1,1 +1,5 @@
-{ "name": "starter", "version": "0.1.0", "description": "Security: secret file and text blocks, settings setup" }
+{
+  "name": "starter",
+  "version": "0.1.0",
+  "description": "Security: secret file and text blocks, settings setup"
+}
